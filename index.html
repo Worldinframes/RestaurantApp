@@ -13,6 +13,7 @@ input,select{background:var(--card);color:var(--fg)}button{background:var(--red)
 .g{background:var(--green)}.y{background:var(--gold)}.m{background:var(--card);color:var(--fg);border:1px solid var(--gold)}
 p{background:var(--card);padding:10px;border-radius:8px;margin:4px 0}img{display:block;margin:auto;width:180px;max-width:100%}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pad button{text-align:center;font-size:26px;padding:16px;margin:0;touch-action:manipulation}.pin{text-align:center;font-size:22px}img{width:140px}
+pre{background:#fff;color:#000;padding:8px;border-radius:8px;font-size:11px;overflow-x:auto}
 </style></head><body><main id="app"></main><script>
 const FLOW=['Queue','Preparing','Ready','Delivered'];
 const MENU=[['F01','Caesar Salad',850,7],['F02','Pepperoni Pizza',1200,7],['F03','Beef Steak',1800,7],['F04','Chocolate Ice Cream',450,7],['F05','Spaghetti Carbonara',1000,7],['D01','Sparkling Water',200,19],['D02','Espresso Coffee',150,19],['D03','Merlot Red Wine',1500,19],['D04','Coca Cola',300,19],['D05','Banana Smoothie',400,19]];
@@ -24,7 +25,8 @@ const SUB={F01:'Salad',F02:'Pizza',F03:'Meat',F04:'Desert',F05:'Pasta',D01:'Soft
 D.menu=D.menu.map(m=>{if(m[4])return m;const sub=SUB[m[0]]||'Divers';return[...m.slice(0,4),Object.keys(CATS).find(k=>CATS[k].includes(sub)),sub]});
 D.tables.forEach(t=>t.items.forEach(x=>x.st=x.st||t.st));
 if(!D.users.some(u=>u[2]==='Bar')){let c=9;while(D.users.some(u=>u[1]===String(c)))c++;D.users.push(['Banakieri',String(c),'Bar'])}
-const isDrink=x=>(D.menu.find(m=>m[0]===x.c)||[])[4]==='Drink';
+D.tables.forEach((t,i)=>{t.num=t.num||i+1;t.items.forEach(x=>{if(x.d===undefined)x.d=(D.menu.find(m=>m[0]===x.c)||[])[4]==='Drink'})});
+const isDrink=x=>x.d;
 let me,cat,sub;
 if(!D.pin){D.users=[['Admin','77','Admin'],['Waiter 1','5','Waiter'],['Waiter 2','6','Waiter'],['Kuzhinieri','8','Cook']];D.tables.forEach(t=>t.w='');D.pin=1}
 let role;const $=document.getElementById('app'),eur=c=>(c/100).toFixed(2)+' €';
@@ -38,39 +40,64 @@ let code='';const shown=el('p','Shkruaj kodin','pin'),pad=el('div','','pad');
 b.onclick=()=>{if(k==='OK'){const x=D.users.find(u=>u[1]===code);if(x){me=x[0];role=x[2];home()}else login('Kod i gabuar')}else{code=k==='⌫'?code.slice(0,-1):(code+k).slice(0,6);shown.textContent=code?'●'.repeat(code.length):'Shkruaj kodin'}}});
 if(typeof msg==='string')el('p',msg)}
 function home(){if(role==='Cook'||role==='Bar')return orders();page('Albanische Küche');
-if(role==='Admin'){btn('Shto produkt',addMenu);btn('Shto punëtor',addUser);btn('Shto tavolinë',addTable)}
+if(role==='Admin'){btn('Produktet',products);btn('Punëtorët',workers);btn('Tavolinat',tables);btn('Faturat',bills)}
 else{el('p','Kamarieri: '+me);btn('Porositë',orders,'y');D.tables.forEach((t,i)=>{const busy=t.items.length,other=t.w&&t.w!==me;
-btn(`Tavolina ${i+1} · ${t.s} vende · ${busy?'E zënë':t.res?'E rezervuar':'E lirë'}${other?' · 🔒 '+t.w:''}`,()=>{if(!other){cat=sub=null;table(i)}},other?'m':busy?'':t.res?'y':'g')})}
+btn(`Tavolina ${t.num} · ${t.s} vende · ${busy?'E zënë':t.res?'E rezervuar':'E lirë'}${other?' · 🔒 '+t.w:''}`,()=>{if(!other){cat=sub=null;table(i)}},other?'m':busy?'':t.res?'y':'g')})}
 btn('Dil',()=>login(),'m')}
 const inputs=a=>a.map(h=>{const x=el('input');x.placeholder=h;x.autocapitalize='none';return x});
-function addUser(){page('Punëtor i ri',home);D.users.forEach(u=>el('p',u[0]+' · '+u[2]+' · kodi '+u[1]));const [n,c]=inputs(['Emri','Kodi (vetëm numra)']);c.inputMode='numeric';n.autocapitalize='words';
-const add=r=>{const name=n.value.trim(),code=c.value.trim();if(!name||!/^\d{1,6}$/.test(code)||D.users.some(u=>u[1]===code||u[0].toLowerCase()===name.toLowerCase()))return el('p','Emri dhe kodi (1–6 shifra) duhet të jenë të rinj.');D.users.push([name,code,r]);save();addUser()};
-btn('Ruaj si kamarier',()=>add('Waiter'));btn('Ruaj si kuzhinier',()=>add('Cook'));btn('Ruaj si banakier',()=>add('Bar'))}
-function addTable(){page('Tavolinë e re',home);el('p',`Tani: ${D.tables.length} tavolina. E reja: nr. ${D.tables.length+1}`);const [s]=inputs(['Numri i vendeve']);s.inputMode='numeric';
-btn('Shto',()=>{const v=Number(s.value);if(!Number.isInteger(v)||v<1)return el('p','Shkruaj një numër.');D.tables.push(tbl(v));save();addTable()})}
-function table(i){const t=D.tables[i],again=()=>{save();table(i)};if(t.w&&t.w!==me)return home();page('Tavolina '+(i+1),home);
+const ask=(label,fn)=>{const b=el('button',label,'m');let sure=false;b.onclick=()=>{if(sure)return fn();sure=true;b.textContent='Prek përsëri për ta fshirë';b.className=''}};
+const err=t=>el('p',t);
+function workers(){page('Punëtorët',home);btn('+ Shto punëtor',()=>worker(),'g');D.users.forEach(u=>btn(`${u[0]} · ${u[2]} · kodi ${u[1]}  ✎`,()=>worker(u),'m'))}
+function worker(u){page(u?'Ndrysho punëtorin':'Punëtor i ri',workers);const [n,c]=inputs(['Emri','Kodi (vetëm numra)']);c.inputMode='numeric';if(u){n.value=u[0];c.value=u[1]}
+const sel=el('select');[['Waiter','Kamarier'],['Cook','Kuzhinier'],['Bar','Banakier']].forEach(([v,t])=>sel.add(new Option(t,v)));if(u&&u[2]==='Admin'){sel.add(new Option('Admin','Admin'));sel.disabled=true}if(u)sel.value=u[2];
+const open=u?D.tables.filter(t=>t.w===u[0]):[];
+btn('Ruaj',()=>{const name=n.value.trim(),code=c.value.trim();if(!name||!/^\d{1,6}$/.test(code)||D.users.some(x=>x!==u&&(x[1]===code||x[0].toLowerCase()===name.toLowerCase())))return err('Emri dhe kodi (1–6 shifra) nuk duhet të përsëriten.');
+if(u){if(open.length&&sel.value!==u[2])return err('Ka tavolina të hapura, roli nuk ndryshohet tani.');open.forEach(t=>t.w=name);if(me===u[0])me=name;u[0]=name;u[1]=code;u[2]=sel.value}else D.users.push([name,code,sel.value]);save();workers()},'g');
+if(u&&u[2]!=='Admin')ask('Fshi punëtorin',()=>{if(open.length)return err('Ka tavolina të hapura. Mbyllini para fshirjes.');D.users.splice(D.users.indexOf(u),1);save();workers()})}
+function tables(){page('Tavolinat',home);btn('+ Shto tavolinë',()=>tableForm(),'g');D.tables.forEach(t=>btn(`Tavolina ${t.num} · ${t.s} vende  ✎`,()=>tableForm(t),'m'))}
+function tableForm(t){page(t?'Ndrysho tavolinën':'Tavolinë e re',tables);const [num,s]=inputs(['Numri i tavolinës','Numri i vendeve']);num.inputMode=s.inputMode='numeric';num.value=t?t.num:Math.max(0,...D.tables.map(x=>x.num))+1;if(t)s.value=t.s;
+btn('Ruaj',()=>{const a=Number(num.value),b=Number(s.value);if(![a,b].every(v=>Number.isInteger(v)&&v>0)||D.tables.some(x=>x!==t&&x.num===a))return err('Shkruaj numra; tavolina nuk duhet të ekzistojë.');
+if(t){t.num=a;t.s=b}else D.tables.push({...tbl(b),num:a,w:''});D.tables.sort((x,y)=>x.num-y.num);save();tables()},'g');
+if(t)ask('Fshi tavolinën',()=>{if(t.items.length||t.res)return err('Tavolina është e zënë ose e rezervuar.');D.tables.splice(D.tables.indexOf(t),1);save();tables()})}
+function table(i){const t=D.tables[i],again=()=>{save();table(i)};if(t.w&&t.w!==me)return home();page('Tavolina '+t.num,home);
 if(t.items.length){let sum=0;const tax={};t.items.forEach((it,k)=>{const c=it.p*it.q;sum+=c;tax[it.r]=(tax[it.r]||0)+Math.round(c-c/(1+it.r/100));
 const txt=`${it.q} × ${it.n} · ${eur(c)} · ${it.st}`;if(it.st==='Ready'||it.st==='Delivered')el('p',txt+' 🔒');else btn(txt+'  (−1)',()=>{if(--it.q<1)t.items.splice(k,1);if(!t.items.length)t.w='';again()},'m')});
 for(const x in tax)el('p',`TVSH ${x}%: ${eur(tax[x])}`);el('p',`TOTALI: ${eur(sum)}`);
-btn('Paguaj',()=>{t.items=[];t.res='';t.w='';save();home()},'g')}
+btn('Paguaj',()=>{D.bills=D.bills||[];D.nr=(D.nr||0)+1;const b={nr:D.nr,date:new Date().toLocaleString('de-DE'),table:t.num,waiter:me,items:t.items.map(x=>({n:x.n,q:x.q,p:x.p,r:x.r}))};D.bills.push(b);D.bills=D.bills.slice(-500);t.items=[];t.res='';t.w='';save();receipt(b,home)},'g')}
 else if(t.res){el('p','Rezervuar: '+t.res);btn('Anulo rezervimin',()=>{t.res='';t.w='';again()},'y')}
 else{const [n,w]=inputs(['Emri i klientit','Ora / data']);btn('Rezervo',()=>{if(!n.value.trim()||!w.value.trim())return el('p','Shkruaj emrin dhe orën.');t.res=n.value.trim()+' · '+w.value.trim();t.w=me;again()},'y')}
 el('h1','Shto në porosi');const go=(c,u)=>{cat=c;sub=u;table(i)};
 if(!cat)Object.keys(CATS).forEach(c=>btn(c+' ›',()=>go(c,null),'y'));
 else if(!sub){btn('‹ Kategoritë',()=>go(null,null),'m');CATS[cat].filter(u=>D.menu.some(m=>m[5]===u)).forEach(u=>btn(u+' ›',()=>go(cat,u),'y'))}
-else{btn('‹ '+cat,()=>go(cat,null),'m');el('p',sub);D.menu.filter(m=>m[4]===cat&&m[5]===sub).forEach(([code,n,p,rate])=>btn(`+ ${n} · ${eur(p)}`,()=>{const it=t.items.find(x=>x.c===code&&x.st==='Queue');it?it.q++:t.items.push({c:code,n,p,r:rate,q:1,st:'Queue'});t.res='';t.w=me;again()},'m'))}}
+else{btn('‹ '+cat,()=>go(cat,null),'m');el('p',sub);D.menu.filter(m=>m[4]===cat&&m[5]===sub).forEach(([code,n,p,rate])=>btn(`+ ${n} · ${eur(p)}`,()=>{const it=t.items.find(x=>x.c===code&&x.st==='Queue'&&x.p===p&&x.n===n);it?it.q++:t.items.push({c:code,n,p,r:rate,q:1,st:'Queue',d:cat==='Drink'});t.res='';t.w=me;again()},'m'))}}
 function orders(){const bar=role==='Bar',cook=role==='Cook'||bar;page(bar?'Banaku':role==='Cook'?'Kuzhina':'Porositë',cook?null:home);let any=false;
 const steps=cook?{Queue:['Preparing','Fillo përgatitjen'],Preparing:['Ready','✓ Gati']}:{Queue:[],Preparing:[],Ready:['Delivered','✓ U dorëzua']};
 D.tables.forEach((t,i)=>{if(!cook&&t.w!==me)return;for(const st in steps){const list=t.items.filter(x=>x.st===st&&(!cook||isDrink(x)===bar));if(!list.length)continue;any=true;
-el('p',`Tavolina ${i+1} (${st}): `+list.map(x=>x.q+'× '+x.n).join(', '));const [next,label]=steps[st];
+el('p',`Tavolina ${t.num} (${st}): `+list.map(x=>x.q+'× '+x.n).join(', '));const [next,label]=steps[st];
 if(next)btn(label,()=>{list.forEach(x=>x.st=next);save();orders()},'g')}});
 if(!any)el('p','Nuk ka porosi.');if(cook){btn('Rifresko',orders,'y');btn('Dil',()=>login(),'m')}}
-function addMenu(){page('Produkt i ri',home);const [c,n,p]=['Kodi','Emri','Çmimi (€)'].map(h=>{const x=el('input');x.placeholder=h;return x});
-const sel=el('select');for(const k in CATS)CATS[k].forEach(u=>sel.add(new Option(k+' – '+u,k+'|'+u)));
-const add=rate=>{const v=Math.round(parseFloat(p.value.replace(',','.'))*100),code=c.value.trim();
-if(!code||!n.value.trim()||!(v>0)||D.menu.some(m=>m[0]===code))return el('p','Plotëso saktë fushat (kodi duhet të jetë i ri).');
-D.menu.push([code,n.value.trim(),v,rate,...sel.value.split('|')]);save();home()};
-btn('Ruaj si ushqim (7%)',()=>add(7));btn('Ruaj si pije (19%)',()=>add(19))}
+function products(){page('Produktet',home);btn('+ Shto produkt',()=>product(),'g');for(const k in CATS)CATS[k].forEach(sb=>{const l=D.menu.filter(m=>m[4]===k&&m[5]===sb);if(!l.length)return;el('h1',k+' – '+sb);l.forEach(m=>btn(`${m[1]} · ${eur(m[2])}  ✎`,()=>product(m),'m'))})}
+function product(m){page(m?'Ndrysho produktin':'Produkt i ri',products);const [c,n,p]=inputs(['Kodi','Emri','Çmimi (€)']);p.inputMode='decimal';
+const sel=el('select');for(const k in CATS)CATS[k].forEach(u=>sel.add(new Option(k+' – '+u,k+'|'+u)));if(m){c.value=m[0];n.value=m[1];p.value=(m[2]/100).toFixed(2);sel.value=m[4]+'|'+m[5]}
+btn('Ruaj',()=>{const v=Math.round(parseFloat(p.value.replace(',','.'))*100),code=c.value.trim(),name=n.value.trim();
+if(!code||!name||!(v>0)||D.menu.some(x=>x!==m&&x[0]===code))return err('Plotëso saktë fushat (kodi nuk duhet të përsëritet).');
+const [k,u]=sel.value.split('|'),item=[code,name,v,k==='Meal'?7:19,k,u];if(m)D.menu[D.menu.indexOf(m)]=item;else D.menu.push(item);save();products()},'g');
+if(m)ask('Fshi produktin',()=>{D.menu.splice(D.menu.indexOf(m),1);save();products()})}
+function lines(b){const row=(a,c)=>a.slice(0,35-c.length).padEnd(36-c.length)+c,out=['Albanische Küche','Schwanseestraße 81','81549 München','','Rechnung Nr. '+b.nr,b.date,'Tisch '+b.table+' · '+b.waiter,'-'.repeat(36)],tax={};let sum=0;
+b.items.forEach(x=>{const c=x.q*x.p;sum+=c;tax[x.r]=(tax[x.r]||0)+Math.round(c-c/(1+x.r/100));out.push(row(x.q+' x '+x.n,eur(c)))});
+out.push('-'.repeat(36),row('SUMME',eur(sum)));for(const r in tax)out.push(row('inkl. MwSt. '+r+'%',eur(tax[r])));out.push('','Vielen Dank!');return out}
+function pdf(b){const L=lines(b),h=L.length*12+30,map={'€':128,'’':146,'–':150};
+const enc=t=>[...t].map(c=>{const n=map[c]||c.charCodeAt(0);return String.fromCharCode(n<256?n:63)}).join('').replace(/[\\()]/g,'\\$&');
+const body=`BT /F1 9 Tf 12 TL 16 ${h-22} Td `+L.map(l=>`(${enc(l)}) Tj T*`).join(' ')+' ET';
+const obj=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>',`<</Type/Page/Parent 2 0 R/MediaBox[0 0 226 ${h}]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>`,'<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>',`<</Length ${body.length}>>\nstream\n${body}\nendstream`];
+let o='%PDF-1.4\n';const at=obj.map((x,i)=>{const p=o.length;o+=`${i+1} 0 obj\n${x}\nendobj\n`;return p});const xr=o.length;
+o+=`xref\n0 6\n0000000000 65535 f \n`+at.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
+return Uint8Array.from(o,c=>c.charCodeAt(0))}
+function receipt(b,back){page('Fatura nr. '+b.nr);el('pre',lines(b).join('\n'));const name=`fatura-${b.nr}.pdf`,file=()=>new File([pdf(b)],name,{type:'application/pdf'});
+btn('Shkarko PDF',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(file());a.download=name;document.body.append(a);a.click();a.remove()},'g');
+if(navigator.canShare&&navigator.canShare({files:[file()]}))btn('Ndaj / Printo',()=>navigator.share({files:[file()]}).catch(()=>{}),'y');
+btn('Mbyll',back,'m')}
+function bills(){page('Faturat',home);[...(D.bills||[])].reverse().forEach(b=>btn(`Nr. ${b.nr} · Tavolina ${b.table} · ${b.date}`,()=>receipt(b,bills),'m'))}
 login();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
